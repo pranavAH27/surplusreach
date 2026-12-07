@@ -1,4 +1,5 @@
-export const API = import.meta.env.VITE_API_URL || 'http://localhost:8000/api'
+const apiBase = (import.meta.env.VITE_API_URL || 'http://localhost:8000/api').replace(/\/+$/, '')
+export const API = apiBase.endsWith('/api') ? apiBase : `${apiBase}/api`
 
 const TOKEN_KEY = 'sr_token'
 export const getToken = () => localStorage.getItem(TOKEN_KEY)
