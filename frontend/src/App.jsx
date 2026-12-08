@@ -10,6 +10,7 @@ import Pickups, { Tasks } from './components/Pickups'
 import { Audit, UsersPage, Verification } from './components/Admin'
 import Chat from './components/Chat'
 import Profile from './components/Profile'
+import PushAlerts from './components/PushAlerts'
 import { Avatar, Notice, Toasts } from './components/ui'
 import { api, setToken, setUnauthorizedHandler } from './lib/api'
 import { fbSignOut } from './lib/firebase'
@@ -112,6 +113,7 @@ function Workspace({ user, setUser, signOut, notify }) {
           <div className="topbar-title">{nav.find((n) => n[0] === tab)?.[1]}</div>
           <div className="topbar-right">
             {user.demo && <span className="demo-pill">Preview mode</span>}
+            {user.role === 'ngo' && user.is_verified && !user.demo && <PushAlerts notify={notify} />}
             <Bell_ store={store} />
             <button className="me" onClick={() => (unreadProfile ? setProfile(true) : null)} aria-label="Your profile"><Avatar name={user.name} size={36} /><span><b>{user.name}</b><small>{ROLE_LABEL[user.role]}</small></span></button>
           </div>

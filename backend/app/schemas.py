@@ -124,6 +124,15 @@ class NotificationOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class PushSubscriptionIn(BaseModel):
+    endpoint: str = Field(min_length=1, max_length=4096)
+    keys: dict[str, str]
+
+
+class PushUnsubscribeIn(BaseModel):
+    endpoint: str = Field(min_length=1, max_length=4096)
+
+
 class AssistantRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     provider: str | None = Field(default=None, max_length=20)

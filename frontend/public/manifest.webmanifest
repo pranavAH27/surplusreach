@@ -1,0 +1,13 @@
+{
+  "name": "SurplusReach",
+  "short_name": "SurplusReach",
+  "description": "Coordinate surplus food donations, NGO pickups and volunteer delivery.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f3f6f1",
+  "theme_color": "#0f3b2b",
+  "icons": [
+    { "src": "/favicon.svg", "type": "image/svg+xml", "sizes": "any", "purpose": "any maskable" }
+  ]
+}

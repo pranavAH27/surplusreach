@@ -15,6 +15,8 @@ An AI-assisted platform that connects food donors, NGOs and volunteers so surplu
 
 Every role gets live notifications (bell icon), impact numbers computed from real deliveries, and the Gemini assistant.
 
+Verified NGOs can also enable phone banner alerts for new donations. Web Push is optional and requires the server's VAPID keys (see below). On iPhone or iPad, add SurplusReach to the Home Screen and launch it from that icon before enabling push notifications.
+
 ## Run locally
 
 Prerequisites: Python 3.11+, Node.js 20+, MySQL 8+.
@@ -28,7 +30,7 @@ cp .env.example .env                                    # set DATABASE_URL and J
 mysql -u root -p < schema.sql
 uvicorn app.main:app --reload
 ```
-On first start an administrator is created automatically: **admin123@surplusreach.com / admin123** (name Admin123). **Change this password before going public** (set `DEFAULT_ADMIN_*` in `backend/.env` before the first start to use different details). API docs: http://localhost:8000/docs. Existing databases are upgraded automatically on startup (new `firebase_uid` column and `notifications` table).
+On first start an administrator is created automatically: **admin123@surplusreach.com / admin123** (name Admin123). **Change this password before going public** (set `DEFAULT_ADMIN_*` in `backend/.env` before the first start to use different details). API docs: http://localhost:8000/docs. Existing databases are upgraded automatically on startup (new `firebase_uid`, notification and push-subscription schema).
 
 ### Frontend
 ```bash
@@ -65,15 +67,23 @@ Everything works without keys (built-in email/password sign-in, schematic map, o
 
 How it works: the browser signs in with Firebase, then exchanges the ID token at `POST /api/auth/firebase` for a SurplusReach session. Roles, NGO verification and permissions stay in your MySQL database. Email must be verified (sign-up sends the link; Google accounts are already verified). Admins created with `create_admin` can still sign in with their password. Password reset uses Firebase emails.
 
-### 2. Google Maps
+### 2. Phone banner notifications (Web Push)
+1. Generate a VAPID key pair from the `backend` folder with `python generate_vapid.py`. Keep the private key secret and do not commit either value.
+2. In Render, open the `surplusreach-api` service → **Environment**. Add `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` using the generated values, plus `VAPID_SUBJECT` set to `mailto:your-contact-email@example.com`. Save changes and redeploy the API.
+3. A verified NGO opens the HTTPS site on their phone, signs in, taps **Enable phone alerts**, and allows notifications. The server sends new-donation alerts to subscribed devices; the in-app bell remains available too.
+4. On iPhone or iPad, first use Safari's **Share → Add to Home Screen**, open SurplusReach from the new Home Screen icon, then enable phone alerts.
+
+The website prompts each NGO for notification permission. A subscription is stored against that NGO account and can be disabled from the same button on that device. VAPID key changes require each device to subscribe again.
+
+### 3. Google Maps
 In Google Cloud, enable **Maps JavaScript API**, **Places API (New)** and **Geocoding API** (Directions is optional; without it the route is drawn as a straight line and "Open in Maps" still gives turn-by-turn). Create a browser key restricted to your HTTP referrers and set `VITE_GOOGLE_MAPS_API_KEY` in `frontend/.env`. Optionally set `GOOGLE_MAPS_API_KEY` in `backend/.env` for server-side geocoding. Billing must be enabled on the project.
 
 You get: live map with pins, "use my location", distances and nearest-first sorting, route preview, address autocomplete when posting food and in profiles.
 
-### 3. Gemini assistant
+### 4. Gemini assistant
 Create a key in [Google AI Studio](https://aistudio.google.com/apikey) and set `GEMINI_API_KEY` in `backend/.env`. The key stays on the server. The default model is `gemini-3.5-flash-lite` (`GEMINI_MODEL`); `gemini-2.5-flash` was retired on 1 Dec 2026, so check the [model list](https://ai.google.dev/gemini-api/docs/models) if you change it. The assistant is role-aware, knows a short snapshot of the user's own activity, keeps history per user and always states that answers are general guidance, not a food-safety certification.
 
-### 4. More free assistants (optional, all free)
+### 5. More free assistants (optional, all free)
 The chat window has an **Assistant** picker and automatically falls back to the next one if a service is busy or rate limited. Add any of these to `backend/.env`:
 
 | Assistant | Cost | How to get access |

@@ -32,6 +32,11 @@ class Settings(BaseSettings):
     # Firebase Authentication. Only the project id is needed to verify ID tokens.
     firebase_project_id: str = ""
 
+    # Web Push (VAPID) keys. Configure these on the server to enable phone notifications.
+    vapid_public_key: str = ""
+    vapid_private_key: str = ""
+    vapid_subject: str = "mailto:admin@surplusreach.com"
+
     cors_origins: str = "http://localhost:5173"
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

@@ -1,20 +1,23 @@
 import hmac
+import hashlib
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from secrets import randbelow, token_urlsafe
+from urllib.parse import urlsplit
 from sqlalchemy import func, inspect, text
 from sqlalchemy.orm import Session, joinedload
-from fastapi import FastAPI, Depends, HTTPException, Query
+from fastapi import FastAPI, BackgroundTasks, Depends, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from .config import settings
 from .database import Base, SessionLocal, engine, get_db
 from .firebase_auth import verify_firebase_token
-from .models import User, Donation, Claim, ChatMessage, AuditLog, Notification
+from .models import User, Donation, Claim, ChatMessage, AuditLog, Notification, PushSubscription
 from .schemas import (UserCreate, UserOut, ProfileUpdate, Login, FirebaseLogin, Token, DonationCreate, DonationOut, ClaimOut,
-                      AssignVolunteer, PickupVerification, NotificationOut, AssistantRequest, AdminCreate)
+                      AssignVolunteer, PickupVerification, NotificationOut, PushSubscriptionIn, PushUnsubscribeIn, AssistantRequest, AdminCreate)
 from .security import hash_password, verify_password, create_access_token, current_user, require_roles
 from .services import distance_km, geocode, ask_ai, configured_providers, build_system_prompt, estimate_kg, estimate_meals
+from .push import send_new_donation_push
 
 SELF_SERVE_ROLES = {"donor", "ngo", "volunteer"}
 IST = timezone(timedelta(hours=5, minutes=30), "IST")  # India Standard Time: used for day boundaries on dashboards
@@ -180,13 +183,14 @@ def validate_donation(payload: DonationCreate):
 
 
 @app.post("/api/donations", response_model=DonationOut, status_code=201)
-def create_donation(payload: DonationCreate, db: Session = Depends(get_db), user: User = Depends(require_roles("donor"))):
+def create_donation(payload: DonationCreate, background_tasks: BackgroundTasks, db: Session = Depends(get_db), user: User = Depends(require_roles("donor"))):
     validate_donation(payload)
     item = Donation(**payload.model_dump(), donor_id=user.id, status="available")
     db.add(item); db.flush(); audit(db, user, "donation.created", "donation", item.id)
     for ngo in db.query(User).filter(User.role == "ngo", User.is_verified.is_(True)).all():
         notify(db, ngo.id, f'New food donation: "{item.food_name}" is available. Open Find food to view it.', "donation")
     db.commit(); db.refresh(item)
+    background_tasks.add_task(send_new_donation_push, item.food_name)
     return item
 
 
@@ -343,6 +347,57 @@ def confirm_delivery(claim_id: int, db: Session = Depends(get_db), user: User = 
 
 
 # ---------------------------------------------------------------- notifications
+def _push_endpoint_hash(endpoint: str) -> str:
+    try:
+        parsed = urlsplit(endpoint)
+        port = parsed.port
+    except ValueError as exc:
+        raise HTTPException(422, "Invalid browser push service endpoint.") from exc
+    host = (parsed.hostname or "").lower()
+    trusted_push_hosts = (
+        host == "fcm.googleapis.com"
+        or host == "push.services.mozilla.com"
+        or host.endswith(".push.services.mozilla.com")
+        or host.endswith(".push.apple.com")
+    )
+    if parsed.scheme != "https" or parsed.username or parsed.password or port not in (None, 443) or not trusted_push_hosts:
+        raise HTTPException(422, "This browser's push service endpoint is not supported.")
+    return hashlib.sha256(endpoint.encode("utf-8")).hexdigest()
+
+
+@app.get("/api/push/public-key")
+def get_push_public_key():
+    configured = bool(settings.vapid_public_key and settings.vapid_private_key)
+    return {"enabled": configured, "public_key": settings.vapid_public_key if configured else None}
+
+
+@app.post("/api/push/subscriptions", status_code=204)
+def save_push_subscription(payload: PushSubscriptionIn, db: Session = Depends(get_db), user: User = Depends(require_roles("ngo"))):
+    if not user.is_verified:
+        raise HTTPException(403, "Your organisation must be verified before enabling phone alerts.")
+    if not settings.vapid_public_key or not settings.vapid_private_key:
+        raise HTTPException(503, "Phone alerts are not configured yet. Ask the SurplusReach administrator.")
+    if not payload.keys.get("p256dh") or not payload.keys.get("auth"):
+        raise HTTPException(422, "The browser push subscription is missing encryption keys.")
+    endpoint_hash = _push_endpoint_hash(payload.endpoint)
+    saved = db.query(PushSubscription).filter(PushSubscription.endpoint_hash == endpoint_hash).first()
+    if saved:
+        saved.user_id = user.id
+        saved.endpoint = payload.endpoint
+        saved.subscription = payload.model_dump()
+    else:
+        db.add(PushSubscription(user_id=user.id, endpoint_hash=endpoint_hash, endpoint=payload.endpoint, subscription=payload.model_dump()))
+    db.commit()
+
+
+@app.delete("/api/push/subscriptions", status_code=204)
+def remove_push_subscription(payload: PushUnsubscribeIn, db: Session = Depends(get_db), user: User = Depends(require_roles("ngo"))):
+    endpoint_hash = _push_endpoint_hash(payload.endpoint)
+    saved = db.query(PushSubscription).filter(PushSubscription.endpoint_hash == endpoint_hash, PushSubscription.user_id == user.id).first()
+    if saved:
+        db.delete(saved); db.commit()
+
+
 @app.get("/api/notifications", response_model=list[NotificationOut])
 def list_notifications(limit: int = Query(30, ge=1, le=100), db: Session = Depends(get_db), user: User = Depends(current_user)):
     return db.query(Notification).filter(Notification.user_id == user.id).order_by(Notification.created_at.desc(), Notification.id.desc()).limit(limit).all()
