@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useRef } from 'react'
-import { Map as MapIcon } from 'lucide-react'
-import { DEFAULT_CENTER } from '../lib/maps'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { Map as MapIcon, Search, X } from 'lucide-react'
+import { DEFAULT_CENTER, newSessionToken, resolvePlacePrediction, suggestPlaces } from '../lib/maps'
 import { haversine } from '../lib/format'
 
 const MAP_STYLE = [
@@ -22,6 +22,96 @@ export default function MapView({ status, items, selectedId, onSelect, me, route
   const map = useRef(null)
   const overlays = useRef([])
   const routeLayer = useRef([])
+  const placeMarker = useRef(null)
+  const placeInfo = useRef(null)
+  const sessionToken = useRef(null)
+  const skipSearch = useRef(false)
+  const [placeQuery, setPlaceQuery] = useState('')
+  const [placeType, setPlaceType] = useState('all')
+  const [suggestions, setSuggestions] = useState([])
+  const [activeSuggestion, setActiveSuggestion] = useState(-1)
+  const [searchError, setSearchError] = useState(false)
+  const [selectingPlace, setSelectingPlace] = useState(false)
+
+  const hidePlaceInfo = () => {
+    placeInfo.current?.close()
+    placeMarker.current?.setMap(null)
+    placeMarker.current = null
+  }
+
+  useEffect(() => {
+    if (skipSearch.current) {
+      skipSearch.current = false
+      setSuggestions([]); setSearchError(false)
+      return
+    }
+    if (!live || placeQuery.trim().length < 3) {
+      setSuggestions([]); setActiveSuggestion(-1); setSearchError(false)
+      return
+    }
+    let cancelled = false
+    const timer = setTimeout(async () => {
+      try {
+        sessionToken.current ||= await newSessionToken()
+        const bounds = map.current?.getBounds()?.toJSON()
+        const includedPrimaryTypes = placeType === 'address'
+          ? ['street_address', 'route', 'postal_code', 'premise', 'subpremise']
+          : placeType === 'business' ? ['establishment'] : undefined
+        const results = await suggestPlaces(placeQuery.trim(), sessionToken.current, {
+          includedPrimaryTypes,
+          locationRestriction: bounds,
+        })
+        if (!cancelled) { setSuggestions(results); setActiveSuggestion(-1); setSearchError(false) }
+      } catch {
+        if (!cancelled) { setSuggestions([]); setSearchError(true) }
+      }
+    }, 260)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [live, placeQuery, placeType])
+
+  const selectPlace = async (suggestion) => {
+    if (!map.current || selectingPlace) return
+    setSelectingPlace(true)
+    setSuggestions([])
+    setSearchError(false)
+    try {
+      const place = await resolvePlacePrediction(suggestion.prediction)
+      if (!place.location) throw new Error('missing location')
+      const g = window.google.maps
+      const position = place.location.toJSON()
+      map.current.setCenter(position)
+      if (place.viewport) map.current.fitBounds(place.viewport)
+      else map.current.setZoom(16)
+
+      hidePlaceInfo()
+      placeMarker.current = new g.Marker({ position, map: map.current, title: place.name, zIndex: 40 })
+      if (!placeInfo.current) placeInfo.current = new g.InfoWindow()
+      const content = document.createElement('div')
+      content.className = 'map-place-info'
+      const name = document.createElement('b'); name.textContent = place.name
+      const address = document.createElement('span'); address.textContent = place.address
+      content.append(name, address)
+      placeInfo.current.setContent(content)
+      placeInfo.current.open({ map: map.current, anchor: placeMarker.current, shouldFocus: false })
+      skipSearch.current = true
+      setPlaceQuery(place.name)
+      sessionToken.current = null
+    } catch {
+      setSearchError(true)
+    } finally {
+      setSelectingPlace(false)
+    }
+  }
+
+  const handlePlaceKeyDown = (event) => {
+    if (event.key === 'ArrowDown' && suggestions.length) {
+      event.preventDefault(); setActiveSuggestion((i) => (i + 1) % suggestions.length)
+    } else if (event.key === 'ArrowUp' && suggestions.length) {
+      event.preventDefault(); setActiveSuggestion((i) => (i <= 0 ? suggestions.length - 1 : i - 1))
+    } else if (event.key === 'Enter' && activeSuggestion >= 0) {
+      event.preventDefault(); selectPlace(suggestions[activeSuggestion])
+    } else if (event.key === 'Escape') setSuggestions([])
+  }
 
   useEffect(() => {
     if (!live || !box.current || map.current) return
@@ -44,7 +134,7 @@ export default function MapView({ status, items, selectedId, onSelect, me, route
         label: { text: String(it.label ?? ''), color: '#fff', fontWeight: '700', fontSize: '12px' },
         icon: { path: g.SymbolPath.CIRCLE, scale: sel ? 17 : 14, fillColor: sel ? COLORS.selected : COLORS[it.kind] || COLORS.available, fillOpacity: 1, strokeColor: '#fff', strokeWeight: 3 },
       })
-      if (onSelect) m.addListener('click', () => onSelect(it.id))
+      if (onSelect) m.addListener('click', () => { hidePlaceInfo(); onSelect(it.id) })
       overlays.current.push(m); bounds.extend(pos)
     })
     if (me) {
@@ -95,7 +185,42 @@ export default function MapView({ status, items, selectedId, onSelect, me, route
 
   return (
     <div className="map" style={{ height }}>
-      {live ? <div ref={box} className="map-canvas" /> : (
+      {live ? <>
+        <div ref={box} className="map-canvas" />
+        <div className="map-place-search">
+          <label className="map-place-search-input">
+            <Search size={17} aria-hidden="true" />
+            <input
+              type="search"
+              role="combobox"
+              value={placeQuery}
+              onChange={(event) => { skipSearch.current = false; setPlaceQuery(event.target.value); setSearchError(false); if (!event.target.value) hidePlaceInfo() }}
+              onKeyDown={handlePlaceKeyDown}
+              placeholder="Search places on map"
+              aria-label="Search places within the visible map area"
+              aria-controls="map-place-suggestions"
+              aria-activedescendant={activeSuggestion >= 0 ? `map-place-option-${activeSuggestion}` : undefined}
+              aria-autocomplete="list"
+              aria-expanded={suggestions.length > 0}
+            />
+            {placeQuery && <button type="button" className="icon-btn" aria-label="Clear place search" onClick={() => { setPlaceQuery(''); setSuggestions([]); hidePlaceInfo(); sessionToken.current = null }}><X size={15} /></button>}
+          </label>
+          <fieldset className="map-place-types" aria-label="Place type">
+            <label><input type="radio" name="map-place-type" checked={placeType === 'all'} onChange={() => setPlaceType('all')} />All</label>
+            <label><input type="radio" name="map-place-type" checked={placeType === 'address'} onChange={() => setPlaceType('address')} />Addresses</label>
+            <label><input type="radio" name="map-place-type" checked={placeType === 'business'} onChange={() => setPlaceType('business')} />Businesses</label>
+          </fieldset>
+          {suggestions.length > 0 && <ul className="map-place-suggestions" id="map-place-suggestions" role="listbox">
+            {suggestions.map((suggestion, index) => (
+              <li key={`${suggestion.text}-${index}`} id={`map-place-option-${index}`} role="option" aria-selected={activeSuggestion === index} onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => setActiveSuggestion(index)} onClick={() => selectPlace(suggestion)}>
+                {suggestion.text}
+              </li>
+            ))}
+          </ul>}
+          {searchError && <p className="map-place-error">No results or Places API unavailable. Check the map key and Places API access.</p>}
+          <small>Search is limited to the visible map area.</small>
+        </div>
+      </> : (
         <div className="map-fallback" role="img" aria-label="Schematic map of pickup locations">
           <svg className="map-grid" aria-hidden="true"><defs><pattern id="g" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M48 0H0V48" fill="none" stroke="currentColor" strokeWidth="1" /></pattern></defs><rect width="100%" height="100%" fill="url(#g)" /></svg>
           {route && proj && (() => { const a = proj(route.from), b = proj(route.to); return <svg className="map-route" viewBox="0 0 100 100" preserveAspectRatio="none"><line x1={a.x} y1={a.y} x2={b.x} y2={b.y} /></svg> })()}

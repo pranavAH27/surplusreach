@@ -42,6 +42,31 @@ export async function suggestAddresses(input, sessionToken) {
   const { suggestions } = await AutocompleteSuggestion.fetchAutocompleteSuggestions({ input, sessionToken })
   return suggestions.filter((s) => s.placePrediction).slice(0, 5).map((s) => ({ text: s.placePrediction.text.text, prediction: s.placePrediction }))
 }
+
+/** Type-ahead suggestions restricted to the current map viewport and optional place type. */
+export async function suggestPlaces(input, sessionToken, { includedPrimaryTypes, locationRestriction } = {}) {
+  const { AutocompleteSuggestion } = await window.google.maps.importLibrary('places')
+  const request = { input, sessionToken }
+  if (includedPrimaryTypes?.length) request.includedPrimaryTypes = includedPrimaryTypes
+  if (locationRestriction) request.locationRestriction = locationRestriction
+  const { suggestions } = await AutocompleteSuggestion.fetchAutocompleteSuggestions(request)
+  return suggestions.filter((s) => s.placePrediction).slice(0, 5).map((s) => ({
+    text: s.placePrediction.text.text,
+    prediction: s.placePrediction,
+  }))
+}
+
+export async function resolvePlacePrediction(prediction) {
+  const place = prediction.toPlace()
+  await place.fetchFields({ fields: ['displayName', 'formattedAddress', 'location', 'viewport'] })
+  return {
+    name: place.displayName || prediction.text.text,
+    address: place.formattedAddress || '',
+    location: place.location,
+    viewport: place.viewport,
+  }
+}
+
 export async function resolvePrediction(prediction) {
   const place = prediction.toPlace()
   await place.fetchFields({ fields: ['formattedAddress', 'location'] })
