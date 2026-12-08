@@ -76,7 +76,7 @@ How it works: the browser signs in with Firebase, then exchanges the ID token at
 The website prompts each NGO for notification permission. A subscription is stored against that NGO account and can be disabled from the same button on that device. VAPID key changes require each device to subscribe again.
 
 ### 3. Google Maps
-In Google Cloud, enable **Maps JavaScript API**, **Places API (New)** and **Geocoding API** (Directions is optional; without it the route is drawn as a straight line and "Open in Maps" still gives turn-by-turn). Create a browser key restricted to your HTTP referrers and set `VITE_GOOGLE_MAPS_API_KEY` in `frontend/.env`. Optionally set `GOOGLE_MAPS_API_KEY` in `backend/.env` for server-side geocoding. Billing must be enabled on the project.
+In Google Cloud, enable **Maps JavaScript API**, **Places API (New)** and **Geocoding API** (Directions is optional; without it the route is drawn as a straight line and "Open in Maps" still gives turn-by-turn). Create a browser key restricted to your HTTP referrers and set `VITE_GOOGLE_MAPS_API_KEY` in `frontend/.env`. For Render, set it on the `surplusreach-web` service under **Environment → Environment Variables** (the key is declared as a manual secret in `render.yaml`). Restrict its HTTP referrer to `https://surplusreach-web.onrender.com/*` and limit it to Maps JavaScript API, Places API (New) and Geocoding API. Optionally set `GOOGLE_MAPS_API_KEY` in `backend/.env` for server-side geocoding. Billing must be enabled on the project.
 
 You get: live map with pins, "use my location", distances and nearest-first sorting, route preview, address autocomplete when posting food and in profiles.
 
