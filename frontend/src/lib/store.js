@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from './api'
 import { demoAudit, demoClaims, demoDonations, demoNotifications, demoStats, demoUsersList } from './demoData'
 
 const EMPTY = { donations: [], claims: [], openTasks: [], volunteers: [], notifications: [], stats: null, users: [], audit: [] }
 const POLL_MS = 30000
+const NOTIFICATION_POLL_MS = 5000
 
 function seedDemo(user) {
   const donations = demoDonations()
@@ -30,11 +31,26 @@ export function useStore({ user, notify }) {
   const [raw, setRaw] = useState(() => (demo ? seedDemo(user) : null))
   const [live, setLive] = useState(EMPTY)
   const [state, setState] = useState({ loading: !demo, error: '', connected: demo ? false : null })
+  const knownNotificationIds = useRef(null)
+
+  const refreshNotifications = useCallback(async () => {
+    if (demo) return
+    try {
+      const notifications = await api('/notifications')
+      const known = knownNotificationIds.current
+      if (known) {
+        const newestDonation = notifications.find((n) => n.kind === 'donation' && !known.has(n.id))
+        if (newestDonation) notify(newestDonation.message)
+      }
+      knownNotificationIds.current = new Set(notifications.map((n) => n.id))
+      setLive((prev) => ({ ...prev, notifications }))
+    } catch { /* The regular refresh will surface connection errors if the API is down. */ }
+  }, [demo, notify])
 
   const refresh = useCallback(async () => {
     if (demo) return
     const jobs = {
-      claims: api('/claims'), stats: api('/analytics/summary'), notifications: api('/notifications'),
+      claims: api('/claims'), stats: api('/analytics/summary'),
       ...(role !== 'volunteer' ? { donations: api('/donations') } : {}),
       ...(role === 'volunteer' ? { openTasks: api('/pickups/available') } : {}),
       ...(role === 'ngo' ? { volunteers: api('/volunteers') } : {}),
@@ -47,16 +63,20 @@ export function useStore({ user, notify }) {
     setLive((prev) => ({ ...prev, ...next }))
     const failed = results.find((r) => r.status === 'rejected')
     setState({ loading: false, error: Object.keys(next).length === 0 ? failed?.reason?.message || '' : '', connected: Object.keys(next).length > 0 })
-  }, [demo, role])
+    await refreshNotifications()
+  }, [demo, role, refreshNotifications])
 
   useEffect(() => {
     if (demo) return
     refresh()
+    refreshNotifications()
     const tick = () => { if (document.visibilityState === 'visible') refresh() }
+    const notificationTick = () => { if (document.visibilityState === 'visible') refreshNotifications() }
     const timer = setInterval(tick, POLL_MS)
+    const notificationTimer = setInterval(notificationTick, NOTIFICATION_POLL_MS)
     document.addEventListener('visibilitychange', tick)
-    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', tick) }
-  }, [demo, refresh])
+    return () => { clearInterval(timer); clearInterval(notificationTimer); document.removeEventListener('visibilitychange', tick) }
+  }, [demo, refresh, refreshNotifications])
 
   const view = useMemo(() => (demo ? deriveDemo(raw, user) : live), [demo, raw, live, user])
 

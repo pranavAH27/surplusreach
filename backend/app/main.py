@@ -183,7 +183,10 @@ def validate_donation(payload: DonationCreate):
 def create_donation(payload: DonationCreate, db: Session = Depends(get_db), user: User = Depends(require_roles("donor"))):
     validate_donation(payload)
     item = Donation(**payload.model_dump(), donor_id=user.id, status="available")
-    db.add(item); db.flush(); audit(db, user, "donation.created", "donation", item.id); db.commit(); db.refresh(item)
+    db.add(item); db.flush(); audit(db, user, "donation.created", "donation", item.id)
+    for ngo in db.query(User).filter(User.role == "ngo", User.is_verified.is_(True)).all():
+        notify(db, ngo.id, f'New food donation: "{item.food_name}" is available. Open Find food to view it.', "donation")
+    db.commit(); db.refresh(item)
     return item
 
 
