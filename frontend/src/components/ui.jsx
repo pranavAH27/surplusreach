@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Check, CheckCircle2, ChevronRight, CircleAlert, Clock, Info, LocateFixed, MapPin, X } from 'lucide-react'
 import { DIET, foodEmoji, foodTone, initials, isUrgent, statusLabel, timeLeft } from '../lib/format'
-import { geocodeAddress, newSessionToken, resolvePrediction, suggestAddresses } from '../lib/maps'
+import { geocodeAddress, resolvePrediction, suggestAddresses } from '../lib/maps'
 
 export function Toasts({ items, dismiss }) {
   return (
@@ -149,32 +149,28 @@ export function Donut({ parts, centerLabel }) {
   )
 }
 
-/** Address field with Google Places suggestions. Works as a plain text field when Maps is unavailable. */
+/** Address field with OSM-based Photon suggestions and an explicit Nominatim lookup on blur. */
 export function AddressInput({ value, resolved, onText, onPick, maps, placeholder, required, id, onLocate }) {
   const [items, setItems] = useState([])
   const [open, setOpen] = useState(false)
-  const token = useRef(null)
   const timer = useRef(null)
-  const broken = useRef(false)
-
-  useEffect(() => { if (maps === 'ready') newSessionToken().then((t) => { token.current = t }).catch(() => { broken.current = true }) }, [maps])
 
   const onInput = (e) => {
     const v = e.target.value
     onText(v)
     clearTimeout(timer.current)
-    if (maps !== 'ready' || broken.current || v.trim().length < 3) { setItems([]); return }
+    if (maps !== 'ready' || v.trim().length < 3) { setItems([]); return }
     timer.current = setTimeout(async () => {
-      try { setItems(await suggestAddresses(v, token.current)); setOpen(true) } catch { broken.current = true; setItems([]) }
-    }, 250)
+      try { setItems(await suggestAddresses(v)); setOpen(true) } catch { setItems([]) }
+    }, 750)
   }
   const choose = async (item) => {
     setOpen(false); setItems([])
-    try { const r = await resolvePrediction(item.prediction); token.current = await newSessionToken(); onPick(r) } catch { onText(item.text) }
+    try { const r = await resolvePrediction(item.prediction); onPick(r) } catch { onText(item.text) }
   }
   const onBlur = () => {
     setTimeout(() => setOpen(false), 150)
-    if (maps === 'ready' && value && value.trim().length > 4 && !resolved) geocodeAddress(value).then((r) => onPick({ ...r, address: value })).catch(() => {})
+    if (maps === 'ready' && value && value.trim().length > 4 && !resolved) geocodeAddress(value).then(onPick).catch(() => {})
   }
   return (
     <div className="address">

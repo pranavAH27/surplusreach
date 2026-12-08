@@ -7,9 +7,6 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 720
 
-    # Google Maps (server side is used for geocoding only; the browser key lives in frontend/.env)
-    google_maps_api_key: str = ""
-
     # Gemini assistant. gemini-2.5-flash was retired on 1 Dec 2026, so default to its successor.
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"

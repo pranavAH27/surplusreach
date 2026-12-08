@@ -15,7 +15,7 @@ import { Avatar, Notice, Toasts } from './components/ui'
 import { api, setToken, setUnauthorizedHandler } from './lib/api'
 import { fbSignOut } from './lib/firebase'
 import { relTime, pretty } from './lib/format'
-import { useGoogleMaps, useUserLocation } from './lib/maps'
+import { useOpenStreetMap, useUserLocation } from './lib/maps'
 import { useStore } from './lib/store'
 
 const NAV = {
@@ -58,7 +58,7 @@ function Workspace({ user, setUser, signOut, notify }) {
   const [chat, setChat] = useState(false)
   const [profile, setProfile] = useState(false)
   const [listing, setListing] = useState(null) // null | 'new' | donation
-  const maps = useGoogleMaps()
+  const maps = useOpenStreetMap()
   const geo = useUserLocation(user)
   const store = useStore({ user, notify })
   const nav = NAV[user.role]

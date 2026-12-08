@@ -62,9 +62,12 @@ export const formatKm = (km) => (km == null ? '' : km < 1 ? `${Math.round(km * 1
 export const num = (n) => Number(n || 0).toLocaleString('en')
 export const pct = (now, before) => (before > 0 ? Math.round(((now - before) / before) * 100) : null)
 
-// Google Maps deep links work without any API key
+// OpenStreetMap directions deep link; route calculation is handled by OSRM in-app.
 export const mapsDirections = ({ from, to }) => {
-  const q = (p) => encodeURIComponent(typeof p === 'string' ? p : `${p.lat},${p.lng}`)
-  return `https://www.google.com/maps/dir/?api=1${from ? `&origin=${q(from)}` : ''}&destination=${q(to)}&travelmode=driving`
+  if (from && typeof from !== 'string' && to && typeof to !== 'string') {
+    const route = `${from.lat},${from.lng};${to.lat},${to.lng}`
+    return `https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=${encodeURIComponent(route)}`
+  }
+  return `https://www.openstreetmap.org/search?query=${encodeURIComponent(typeof to === 'string' ? to : `${to.lat},${to.lng}`)}`
 }
 export const placeOf = (o) => (o?.lat != null && o?.lng != null ? { lat: Number(o.lat), lng: Number(o.lng) } : null)

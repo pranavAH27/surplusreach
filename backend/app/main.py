@@ -82,7 +82,7 @@ def expire_stale(db: Session):
 # ---------------------------------------------------------------- health & auth
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "service": "surplusreach", "firebase": bool(settings.firebase_project_id), "assistants": [p["id"] for p in configured_providers()], "maps": bool(settings.google_maps_api_key)}
+    return {"status": "ok", "service": "surplusreach", "firebase": bool(settings.firebase_project_id), "assistants": [p["id"] for p in configured_providers()], "maps": True}
 
 
 @app.post("/api/auth/register", response_model=Token, status_code=201)

@@ -2,7 +2,7 @@
 
 An AI-assisted platform that connects food donors, NGOs and volunteers so surplus food reaches people the same day.
 
-**Stack:** React + Vite · FastAPI + SQLAlchemy · MySQL · Firebase Authentication · Google Maps Platform · Gemini API
+**Stack:** React + Vite + React Leaflet · FastAPI + SQLAlchemy · MySQL · Firebase Authentication · OpenStreetMap · Gemini API
 
 ## Roles
 
@@ -56,7 +56,7 @@ All times are shown in **India Standard Time (IST)** on every device, including 
 
 ## Adding your API keys
 
-Everything works without keys (built-in email/password sign-in, schematic map, offline food-safety tips). Add keys to switch each feature on. Restart the dev servers after editing `.env`.
+Maps and location search use public OpenStreetMap-based services and need no API key. Firebase and AI providers remain optional. Restart the dev servers after editing `.env`.
 
 ### 1. Firebase Authentication
 1. [Firebase console](https://console.firebase.google.com) → create a project → **Build → Authentication → Sign-in method**: enable **Email/Password** and **Google**.
@@ -75,10 +75,10 @@ How it works: the browser signs in with Firebase, then exchanges the ID token at
 
 The website prompts each NGO for notification permission. A subscription is stored against that NGO account and can be disabled from the same button on that device. VAPID key changes require each device to subscribe again.
 
-### 3. Google Maps
-In Google Cloud, enable **Maps JavaScript API**, **Places API (New)** and **Geocoding API** (Directions is optional; without it the route is drawn as a straight line and "Open in Maps" still gives turn-by-turn). Create a browser key restricted to your HTTP referrers and set `VITE_GOOGLE_MAPS_API_KEY` in `frontend/.env`. For Render, set it on the `surplusreach-web` service under **Environment → Environment Variables** (the key is declared as a manual secret in `render.yaml`). Restrict its HTTP referrer to `https://surplusreach-web.onrender.com/*` and limit it to Maps JavaScript API, Places API (New) and Geocoding API. Optionally set `GOOGLE_MAPS_API_KEY` in `backend/.env` for server-side geocoding. Billing must be enabled on the project.
+### 3. OpenStreetMap maps and location search
+The interactive maps use OpenStreetMap tiles through React Leaflet, Photon (Komoot) for address type-ahead, Nominatim for explicit address and reverse-geocoding lookups, and OSRM for road routes and distance estimates. No Google Maps key or Render map environment variable is needed. The map shows donor food listings, the user's location, searched places and road routes, and includes links to OpenStreetMap directions. OpenStreetMap attribution is displayed on the map.
 
-You get: live map with pins, "use my location", distances and nearest-first sorting, route preview, address autocomplete when posting food and in profiles.
+These are public services with fair-use limits and no uptime guarantee. Review the [Nominatim public service usage policy](https://operations.osmfoundation.org/policies/nominatim/): address lookup is user-triggered, throttled and cached; Nominatim does not permit autocomplete. Type-ahead uses Photon instead. Photon and OSRM demo services are for low-volume use; for sustained or commercial traffic, use a hosted provider or operate your own services.
 
 ### 4. Gemini assistant
 Create a key in [Google AI Studio](https://aistudio.google.com/apikey) and set `GEMINI_API_KEY` in `backend/.env`. The key stays on the server. The default model is `gemini-3.5-flash-lite` (`GEMINI_MODEL`); `gemini-2.5-flash` was retired on 1 Dec 2026, so check the [model list](https://ai.google.dev/gemini-api/docs/models) if you change it. The assistant is role-aware, knows a short snapshot of the user's own activity, keeps history per user and always states that answers are general guidance, not a food-safety certification.
@@ -99,4 +99,4 @@ Free-tier limits change, so check each provider's page. `AI_PROVIDER=auto` (defa
 - Tailwind was removed (it was installed but unused); styling lives in `frontend/src/styles.css`.
 - Grok was replaced by Gemini.
 - Datetimes are now sent to the browser as UTC with a `Z`, which fixes use-by times being shifted by the user's timezone.
-- Before a public launch: HTTPS, managed MySQL, secret management, backups, rate limiting (the handover code already locks after 5 wrong tries), monitoring and a review of Firebase and Maps key restrictions.
+- Before a public launch: HTTPS, managed MySQL, secret management, backups, rate limiting (the handover code already locks after 5 wrong tries), monitoring and a review of Firebase settings and public map-service usage limits.

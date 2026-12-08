@@ -1,5 +1,7 @@
 import logging
 import math
+import asyncio
+import time
 import httpx
 from fastapi import HTTPException
 from .config import settings
@@ -30,18 +32,39 @@ def distance_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     return radius * 2 * math.atan2(math.sqrt(a), math.sqrt(1-a))
 
 
+_nominatim_cache: dict[str, dict] = {}
+_nominatim_lock = asyncio.Lock()
+_nominatim_last_request = 0.0
+
+
 async def geocode(address: str) -> dict:
-    if not settings.google_maps_api_key:
-        raise HTTPException(503, "Google Maps is not configured")
-    async with httpx.AsyncClient(timeout=10) as client:
-        response = await client.get("https://maps.googleapis.com/maps/api/geocode/json", params={"address": address, "key": settings.google_maps_api_key})
-    response.raise_for_status()
-    data = response.json()
-    if data.get("status") != "OK":
-        raise HTTPException(422, "Address could not be geocoded")
-    item = data["results"][0]
-    loc = item["geometry"]["location"]
-    return {"formatted_address": item["formatted_address"], "lat": loc["lat"], "lng": loc["lng"]}
+    """Explicit, cached Nominatim lookup; serialize calls to stay within its public rate limit."""
+    global _nominatim_last_request
+    key = address.strip().casefold()
+    if key in _nominatim_cache:
+        return _nominatim_cache[key]
+    async with _nominatim_lock:
+        if key in _nominatim_cache:
+            return _nominatim_cache[key]
+        delay = 1.1 - (time.monotonic() - _nominatim_last_request)
+        if delay > 0:
+            await asyncio.sleep(delay)
+        async with httpx.AsyncClient(timeout=10, headers={
+            "User-Agent": "SurplusReach/1.0 (https://surplusreach-web.onrender.com)",
+            "Accept": "application/json",
+        }) as client:
+            response = await client.get("https://nominatim.openstreetmap.org/search", params={"q": address, "format": "jsonv2", "limit": 1})
+        _nominatim_last_request = time.monotonic()
+        response.raise_for_status()
+        data = response.json()
+        if not data:
+            raise HTTPException(422, "Address could not be geocoded")
+        item = data[0]
+        result = {"formatted_address": item["display_name"], "lat": float(item["lat"]), "lng": float(item["lon"])}
+        _nominatim_cache[key] = result
+        if len(_nominatim_cache) > 200:
+            _nominatim_cache.pop(next(iter(_nominatim_cache)))
+        return result
 
 
 SYSTEM_PROMPT = """You are the SurplusReach assistant, a friendly, practical helper inside a surplus-food redistribution platform that connects food donors, NGOs, volunteers and platform administrators.

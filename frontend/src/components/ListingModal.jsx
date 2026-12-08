@@ -21,7 +21,7 @@ export default function ListingModal({ initial, user, maps, notify, onSave, onCl
 
   const locate = () => {
     if (!navigator.geolocation) return notify('This browser cannot share your location.', 'error')
-    if (maps !== 'ready') return notify('Turn on Google Maps to fill in your address automatically.', 'error')
+    if (maps !== 'ready') return notify('Map services are unavailable. Type the address instead.', 'error')
     navigator.geolocation.getCurrentPosition(async (p) => {
       const { latitude: lat, longitude: lng } = p.coords
       try { setF((x) => ({ ...x, lat, lng })); const address = await reverseGeocode(lat, lng); setF((x) => ({ ...x, pickup_address: address, lat, lng })) } catch { notify('Could not find an address for your location. Type it in instead.', 'error') }

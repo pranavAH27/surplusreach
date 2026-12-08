@@ -38,5 +38,3 @@ services:
           type: web
           name: surplusreach-api
           envVarKey: RENDER_EXTERNAL_URL
-      - key: VITE_GOOGLE_MAPS_API_KEY
-        sync: false

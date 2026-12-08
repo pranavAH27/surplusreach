@@ -31,7 +31,7 @@ export default function Discover({ user, store, maps, loc, geo, notify }) {
     .filter((d) => (filters.diet === 'all' || d.dietary_info === filters.diet) && (filters.type === 'all' || d.food_type === filters.type) && (!filters.urgent || isUrgent(d.expiry_time, 3)) && (!filters.radius || d.dist == null || d.dist <= filters.radius) && (!filters.q || `${d.food_name} ${d.pickup_address} ${d.donor_name || ''}`.toLowerCase().includes(filters.q.toLowerCase())))
     .sort((a, b) => filters.sort === 'nearest' ? (a.dist ?? 1e9) - (b.dist ?? 1e9) : filters.sort === 'expiry' ? new Date(a.expiry_time) - new Date(b.expiry_time) : b.s - a.s), [store.donations, filters, loc])
 
-  const pins = useMemo(() => rows.filter((d) => d.lat != null).map((d, i) => ({ id: d.id, lat: d.lat, lng: d.lng, label: i + 1, kind: isUrgent(d.expiry_time) ? 'urgent' : 'available' })), [rows])
+  const pins = useMemo(() => rows.filter((d) => d.lat != null).map((d, i) => ({ id: d.id, lat: d.lat, lng: d.lng, label: i + 1, kind: isUrgent(d.expiry_time) ? 'urgent' : 'available', food_name: d.food_name, donor_name: d.donor_name || 'Local donor', pickup_address: d.pickup_address })), [rows])
   const sel = rows.find((d) => d.id === selected) || null
   const index = (id) => pins.findIndex((p) => p.id === id) + 1
   const route = showRoute && sel && loc && sel.lat != null ? { from: loc, to: placeOf(sel) } : null
